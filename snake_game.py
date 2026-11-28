@@ -18,7 +18,9 @@ SPEED = 10                # moves per second: higher = faster snake
 START_LENGTH = 5         # how long the snake is at the start
 POINTS_PER_FOOD = 2.5     # score for each food eaten
 GROW_PER_FOOD = 1 * POINTS_PER_FOOD     # how many squares the snake grows per food
-WALLS_KILL = True        # False = snake goes through walls to the other side
+WALLS_KILL = False        # False = snake goes through walls to the other side
+
+HIGHSCORE_FILE = "highscore.txt"
 
 # Colors are (red, green, blue), each from 0 to 255
 BACKGROUND_COLOR = (14, 20, 38)
@@ -27,6 +29,12 @@ SNAKE_COLOR = (108, 182, 120)
 HEAD_COLOR = (178, 150, 80)
 FOOD_COLOR = (102, 10, 80)
 TEXT_COLOR = (240, 240, 240)
+
+# Extra colors for the interface
+PANEL_COLOR = (25, 32, 52)
+ACCENT_COLOR = (178, 150, 80)
+MUTED_COLOR = (160, 170, 190)
+RED_COLOR = (210, 80, 90)
 
 # ============================================================
 #  PART 2: SETUP
@@ -38,6 +46,11 @@ screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption(GAME_TITLE)
 clock = pygame.time.Clock()
 font = pygame.font.Font(None, 36)
+
+# Extra fonts for the interface
+title_font = pygame.font.Font(None, 64)
+score_font = pygame.font.Font(None, 48)
+small_font = pygame.font.Font(None, 30)
 
 
 # ============================================================
@@ -76,6 +89,64 @@ def draw_text(text, y):
     screen.blit(image, (WIDTH // 2 - image.get_width() // 2, y))
 
 
+# NEW: Load the saved high score
+def load_high_score():
+    try:
+        with open(HIGHSCORE_FILE, "r") as file:
+            return float(file.read())
+    except (FileNotFoundError, ValueError):
+        return 0
+
+
+# NEW: Save the high score
+def save_high_score(high_score):
+    with open(HIGHSCORE_FILE, "w") as file:
+        file.write(str(high_score))
+
+
+# NEW: Better game-over screen
+def draw_game_over(score, high_score, new_record):
+    overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    overlay.fill((0, 0, 0, 190))
+    screen.blit(overlay, (0, 0))
+
+    panel_width = 700
+    panel_height = 360
+    panel_x = (WIDTH - panel_width) // 2
+    panel_y = (HEIGHT - panel_height) // 2
+
+    panel = pygame.Rect(panel_x, panel_y, panel_width, panel_height)
+    pygame.draw.rect(screen, PANEL_COLOR, panel, border_radius=20)
+    pygame.draw.rect(screen, ACCENT_COLOR, panel, width=3, border_radius=20)
+
+    # Game over title
+    title = title_font.render("WEAK", True, RED_COLOR)
+    screen.blit(title, (WIDTH // 2 - title.get_width() // 2, panel_y + 30))
+
+    # Final score
+    score_text = score_font.render("FINAL SCORE", True, MUTED_COLOR)
+    screen.blit(score_text, (WIDTH // 2 - score_text.get_width() // 2, panel_y + 115))
+
+    score_value = score_font.render(str(score), True, TEXT_COLOR)
+    screen.blit(score_value, (WIDTH // 2 - score_value.get_width() // 2, panel_y + 155))
+
+    # High score
+    best_text = font.render("HIGH SCORE: " + str(high_score), True, ACCENT_COLOR)
+    screen.blit(best_text, (WIDTH // 2 - best_text.get_width() // 2, panel_y + 215))
+
+    # New record message or original funny message
+    if new_record:
+        message = font.render("NEW HIGH SCORE! AMAZING!", True, SNAKE_COLOR)
+    else:
+        message = small_font.render("SAYANG GANAP NA MAMAW KA SANA", True, MUTED_COLOR)
+
+    screen.blit(message, (WIDTH // 2 - message.get_width() // 2, panel_y + 260))
+
+    # Instructions
+    instructions = small_font.render("R = Ra Game Ulit      Q = Mahena Ayaw Agad", True, TEXT_COLOR)
+    screen.blit(instructions, (WIDTH // 2 - instructions.get_width() // 2, panel_y + 310))
+
+
 def draw_game(snake, food, score):
     """Draw the background, grid, food, snake and score."""
     screen.fill(BACKGROUND_COLOR)
@@ -87,7 +158,7 @@ def draw_game(snake, food, score):
     for part in snake[1:]:
         draw_square(part, SNAKE_COLOR)
     draw_square(snake[0], HEAD_COLOR)
-    draw_text("Score: " + str(score), 10)
+    draw_text("Score: " + str(score) + "   |   Best: " + str(high_score), 10)
 
 
 # ============================================================
@@ -96,6 +167,10 @@ def draw_game(snake, food, score):
 snake, direction, food, score, grow = new_game()
 game_over = False
 running = True
+
+# NEW: Load high score when the game starts
+high_score = load_high_score()
+new_record = False
 
 while running:
     # ---- 1. EVENTS: read the keyboard ----
@@ -107,6 +182,8 @@ while running:
                 if event.key == pygame.K_r:                  # R = play again
                     snake, direction, food, score, grow = new_game()
                     game_over = False
+                    new_record = False
+                    SPEED = 10
                 elif event.key == pygame.K_q:                # Q = quit
                     running = False
             # The "!=" checks stop the snake from turning back into itself
@@ -145,11 +222,18 @@ while running:
             else:
                 snake.pop()                                  # remove the tail: same length
 
+    # NEW: Check and save high score after game over
+    if game_over and score > high_score:
+        high_score = score
+        save_high_score(high_score)
+        new_record = True
+
     # ---- 3. DRAW: paint the new frame ----
     draw_game(snake, food, score)
+
     if game_over:
-        draw_text("SAYANG GANAP NA MAMAW KA SANA", HEIGHT // 2 - 40)
-        draw_text("Score: " + str(score) + "   R = play again, Weh   Q = QUIT, Mahina ka naman " , HEIGHT // 2)
+        draw_game_over(score, high_score, new_record)
+
     pygame.display.flip()
     clock.tick(SPEED)
 
